@@ -55,11 +55,9 @@ void MainWindow::checkDirectories()
 
 void MainWindow::setupUI()
 {
-    // Центральный виджет - стек страниц
     stackedWidget = new QStackedWidget(this);
     setCentralWidget(stackedWidget);
 
-    // Создаем страницы
     QWidget *lab1 = createLab1Page();
     QWidget *lab2 = createLab2Page();
     QWidget *lab3 = createLab3Page();
@@ -68,10 +66,8 @@ void MainWindow::setupUI()
     stackedWidget->addWidget(lab2);
     stackedWidget->addWidget(lab3);
 
-    // Создаем меню
     createMenu();
 
-    // По умолчанию показываем первую лабу
     showLab1();
 }
 
@@ -93,13 +89,12 @@ void MainWindow::createMenu()
     labMenu->addAction(actLab3);
 }
 
-// --- СТРАНИЦА 1: Анализ (Графики) ---
+// Анализ (Графики)
 QWidget* MainWindow::createLab1Page()
 {
     QWidget *page = new QWidget();
     QVBoxLayout *layout = new QVBoxLayout(page);
 
-    // Панель управления
     QGroupBox *controlsGroup = new QGroupBox("Управление анализом");
     QHBoxLayout *controlsLayout = new QHBoxLayout(controlsGroup);
 
@@ -122,7 +117,6 @@ QWidget* MainWindow::createLab1Page()
 
     layout->addWidget(controlsGroup);
 
-    // График
     chart = new QChart();
     chartView = new QChartView(chart);
     chartView->setRenderHint(QPainter::Antialiasing);
@@ -131,7 +125,7 @@ QWidget* MainWindow::createLab1Page()
     return page;
 }
 
-// --- СТРАНИЦА 2: Тесты ---
+// Тесты
 QWidget* MainWindow::createLab2Page()
 {
     QWidget *page = new QWidget();
@@ -160,7 +154,6 @@ QWidget* MainWindow::createLab3Page()
     QWidget *page = new QWidget();
     QVBoxLayout *layout = new QVBoxLayout(page);
 
-    // Панель управления
     QGroupBox *controlsGroup = new QGroupBox("Управление анализом");
     QHBoxLayout *controlsLayout = new QHBoxLayout(controlsGroup);
 
@@ -175,7 +168,6 @@ QWidget* MainWindow::createLab3Page()
     QPushButton *btnRun = new QPushButton("Запустить анализ", this);
     connect(btnRun, &QPushButton::clicked, this, &MainWindow::onRunAnalysisLab3);
 
-    // Кнопка графика
     QPushButton *btnChart = new QPushButton("Показать график Шапиро", this);
     btnChart->setEnabled(false);
     connect(btnChart, &QPushButton::clicked, this, &MainWindow::onShowShapiroChart);
@@ -189,7 +181,7 @@ QWidget* MainWindow::createLab3Page()
 
     layout->addWidget(controlsGroup);
 
-    // === НОВОЕ: УВЕЛИЧЕННАЯ ОБЛАСТЬ ГРАФИКА ===
+    // Увеличенная область графика
     shapiroChart = new QChart();
     shapiroChartView = new QChartView(shapiroChart);
     shapiroChartView->setRenderHint(QPainter::Antialiasing);
@@ -200,7 +192,6 @@ QWidget* MainWindow::createLab3Page()
     shapiroChartView->setVisible(false);
     layout->addWidget(shapiroChartView);
 
-    // Поле вывода
     lab3Output = new QTextEdit(this);
     lab3Output->setReadOnly(true);
     lab3Output->setFont(QFont("Courier New", 10));
@@ -215,18 +206,16 @@ void MainWindow::onShowShapiroChart() {
         return;
     }
 
-    // Очищаем старый график
     shapiroChart->removeAllSeries();
-    // Удаляем оси правильно (сначала отсоединяем, потом удаляем)
     auto axes = shapiroChart->axes();
     for (auto axis : axes) {
         shapiroChart->removeAxis(axis);
         delete axis;
     }
 
-    // === 1. ПОДГОТОВКА ДАННЫХ ДЛЯ ГИСТОГРАММЫ ===
-    int bins = 12; // Количество столбцов
-    if (shapiroVisData.sample_data.size() < 20) bins = 7; // Меньше столбцов для малых выборок
+    // Подготовка данных для гистограммы
+    int bins = 12; 
+    if (shapiroVisData.sample_data.size() < 20) bins = 7; 
 
     double x_min = *std::min_element(shapiroVisData.sample_data.begin(), shapiroVisData.sample_data.end());
     double x_max = *std::max_element(shapiroVisData.sample_data.begin(), shapiroVisData.sample_data.end());
@@ -242,7 +231,6 @@ void MainWindow::onShowShapiroChart() {
 
     double bin_width = range / bins;
 
-    // Подсчет частот
     std::vector<int> bin_counts(bins, 0);
     for (double x : shapiroVisData.sample_data) {
         int bin = static_cast<int>((x - x_min) / bin_width);
@@ -251,12 +239,12 @@ void MainWindow::onShowShapiroChart() {
         bin_counts[bin]++;
     }
 
-    // === 2. СОЗДАНИЕ ГИСТОГРАММЫ (Bar Series) ===
+    // Bar Series
     QBarSeries *histSeries = new QBarSeries();
     histSeries->setName("Эмпирические данные");
 
     QBarSet *barSet = new QBarSet("Частота");
-    barSet->setColor(QColor(100, 149, 237, 180)); // Cornflower Blue, полупрозрачный
+    barSet->setColor(QColor(100, 149, 237, 180)); 
     barSet->setBorderColor(Qt::black);
 
     double max_freq = 0;
@@ -267,11 +255,10 @@ void MainWindow::onShowShapiroChart() {
     histSeries->append(barSet);
     shapiroChart->addSeries(histSeries);
 
-    // === 3. СОЗДАНИЕ НОРМАЛЬНОЙ КРИВОЙ (Line/Spline Series) ===
-    // Важно: QBarSeries использует категориальную ось X, где каждый столбец имеет координату индекса (0, 1, 2...)
-    // Нам нужно преобразовать координаты X кривой Гаусса в координаты индексов столбцов.
+    // Line/Spline Series
+    // QBarSeries использует категориальную ось X, где каждый столбец имеет координату индекса (0, 1, 2...)
+    // Мне нужно преобразовать координаты X кривой Гаусса в координаты индексов столбцов.
     // Формула преобразования: x_index = (x_real - x_min) / bin_width - 0.5
-    // (-0.5 потому что столбец 0 центрирован на 0, а начинается от -0.5)
 
     QSplineSeries *normalSeries = new QSplineSeries();
     normalSeries->setName("Теоретическое распределение");
@@ -284,11 +271,10 @@ void MainWindow::onShowShapiroChart() {
         double x_real = shapiroVisData.x_values[i];
         double y_pdf = shapiroVisData.y_values[i];
 
-        // 1. Преобразуем X в систему координат столбцов
+        // Преобразуем X в систему координат столбцов
         double x_mapped = (x_real - x_min) / bin_width - 0.5;
 
-        // 2. Масштабируем Y (плотность) в частоту (количество штук)
-        // Частота = Плотность * Общее_число * Ширина_интервала
+        // Масштабируем Y  в частоту 
         double y_mapped = y_pdf * shapiroVisData.sample_data.size() * bin_width;
 
         normalSeries->append(x_mapped, y_mapped);
@@ -296,9 +282,8 @@ void MainWindow::onShowShapiroChart() {
     }
     shapiroChart->addSeries(normalSeries);
 
-    // === 4. НАСТРОЙКА ОСЕЙ ===
+    // Настройка осей
 
-    // Ось X (Категории)
     QBarCategoryAxis *axisX = new QBarCategoryAxis();
     QStringList categories;
     for (int i = 0; i < bins; ++i) {
@@ -309,23 +294,20 @@ void MainWindow::onShowShapiroChart() {
     axisX->setTitleText("Значения (центры интервалов)");
     shapiroChart->addAxis(axisX, Qt::AlignBottom);
     histSeries->attachAxis(axisX);
-    normalSeries->attachAxis(axisX); // Привязываем кривую к тем же категориям!
+    normalSeries->attachAxis(axisX); 
 
-    // Ось Y (Количество) - общая для обоих!
     QValueAxis *axisY = new QValueAxis();
     axisY->setTitleText("Количество (Частота)");
-    // Устанавливаем максимум с запасом, учитывая и столбцы, и кривую
     double global_max = std::max(max_freq, max_curve_y);
     axisY->setRange(0, global_max * 1.15);
 
-    // Делаем метки целыми числами, если макс значение небольшое
     if (global_max < 10) axisY->setLabelFormat("%.0f");
 
     shapiroChart->addAxis(axisY, Qt::AlignLeft);
     histSeries->attachAxis(axisY);
     normalSeries->attachAxis(axisY);
 
-    // === 5. ИТОГОВОЕ ОФОРМЛЕНИЕ ===
+    // Итоговое оформление
     QString title = QString("Проверка нормальности (W=%1, p=%2)")
                     .arg(shapiroVisData.W, 0, 'f', 4)
                     .arg(shapiroVisData.p_value, 0, 'f', 4);
@@ -362,7 +344,6 @@ void MainWindow::onRunAnalysisLab3()
         return;
     }
 
-    // Читаем результат
     std::string result = formatLab3Output(outFile);
     QString qResult = QString::fromStdString(result);
     lab3Output->setText(qResult);
@@ -418,20 +399,19 @@ void MainWindow::onRunAnalysisLab3()
 }
 
 
-// --- СЛОТЫ ПЕРЕКЛЮЧЕНИЯ ---
+// Слоты переключения
 void MainWindow::showLab1() { stackedWidget->setCurrentIndex(0); }
 void MainWindow::showLab2() { stackedWidget->setCurrentIndex(1); }
 void MainWindow::showLab3() { stackedWidget->setCurrentIndex(2); }
 
 
-// --- ЛОГИКА ЛАБ 1 ---
+// Логика лаб 1
 void MainWindow::onGenerateData()
 {
     QString methodId = methodSelector->currentData().toString();
     try {
         generateInputData(methodId.toStdString());
         QMessageBox::information(this, "Успех", "Данные сгенерированы в папку Inp!");
-        // Автоматически обновляем график после генерации
         onRunAnalysis();
     } catch (const std::exception& e) {
         QMessageBox::critical(this, "Ошибка генерации", e.what());
@@ -504,12 +484,11 @@ void MainWindow::loadPlotData(const std::string& xoutFile)
     chart->setTitle("Анализ: " + methodSelector->currentText());
 }
 
-// --- ЛОГИКА ЛАБ 2 ---
+// Логика лаб 2
 void MainWindow::onRunTests()
 {
     try {
         std::string result = runStatisticalTestsDemo();
-        // Вместо MessageBox выводим в текстовое поле на той же странице
         testsOutput->setText(QString::fromStdString(result));
     } catch (const std::exception& e) {
         testsOutput->setText("Ошибка выполнения тестов: " + QString(e.what()));
